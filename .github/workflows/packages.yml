@@ -27,7 +27,7 @@ jobs:
         shell: bash
     env:
       PLUGIN: freeide-git
-      PLATFORM: ${{ matrix.platform }}
+      FREEIDE_TARGET: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Free-IDE/FreeIDE
-          ref: a15856c1d50f53f2f6c30ea316a8c4b55740303a
+          ref: 40fd0cc96c30f5b38ff753a3ae6ed5d72085eceb
           path: host
           submodules: recursive
           persist-credentials: false
@@ -68,7 +68,7 @@ jobs:
           cache: 'false'
 
       - name: Install HuxerUI 0.8.0
-        run: bash host/.github/scripts/build_step.sh bash host/.github/scripts/setup_huxerui.sh "${PLATFORM%%-*}"
+        run: bash host/.github/scripts/build_step.sh bash host/.github/scripts/setup_huxerui.sh "${FREEIDE_TARGET%%-*}"
 
       - name: Build FreeIDE plugin SDK
         run: |
@@ -94,8 +94,8 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             tool="$sdk/hpk.exe"
           fi
-          "$tool" bundle "plugin-build/packages/$PLUGIN/Release" --output "output/$PLUGIN-$PLATFORM.hpk"
-          test -s "output/$PLUGIN-$PLATFORM.hpk"
+          "$tool" bundle "plugin-build/packages/$PLUGIN/Release" --output "output/$PLUGIN-$FREEIDE_TARGET.hpk"
+          test -s "output/$PLUGIN-$FREEIDE_TARGET.hpk"
           cp "$sdk/LICENSE-Lib-PluginKit.txt" output/
           cp plugin-build/_deps/hui_git-src/LICENSE output/LICENSE-Lib-Git.txt
           cp plugin-build/_deps/libgit2-src/COPYING output/COPYING-libgit2.txt
