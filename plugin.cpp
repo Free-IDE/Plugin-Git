@@ -4,6 +4,37 @@
 
 namespace source_control {
 
+VectorAsset RefreshIcon(Color color) {
+    return VectorAsset::Create({20.0F, 20.0F}, [color](VectorBuilder& builder) {
+        Path ring;
+        ring.MoveTo({15.0F, 7.0F}).QuadraticTo({10.0F, 2.0F}, {5.0F, 6.0F})
+            .QuadraticTo({1.0F, 10.0F}, {5.0F, 15.0F})
+            .QuadraticTo({10.0F, 19.0F}, {15.0F, 14.0F});
+        builder.StrokePath(std::move(ring), color, StrokeStyle{.width = 1.8F, .cap = StrokeCap::Round,
+                                                               .join = StrokeJoin::Round});
+        Path arrow;
+        arrow.MoveTo({10.5F, 7.0F}).LineTo({15.0F, 7.0F}).LineTo({15.0F, 2.5F});
+        builder.StrokePath(std::move(arrow), color, StrokeStyle{.width = 1.8F, .cap = StrokeCap::Round,
+                                                                .join = StrokeJoin::Round});
+    });
+}
+
+VectorAsset PushIcon(Color color) {
+    return VectorAsset::Create({20.0F, 20.0F}, [color](VectorBuilder& builder) {
+        Path arrow;
+        arrow.MoveTo({10.0F, 13.0F}).LineTo({10.0F, 3.0F});
+        builder.StrokePath(std::move(arrow), color, StrokeStyle{.width = 1.8F, .cap = StrokeCap::Round});
+        Path head;
+        head.MoveTo({6.0F, 7.0F}).LineTo({10.0F, 3.0F}).LineTo({14.0F, 7.0F});
+        builder.StrokePath(std::move(head), color, StrokeStyle{.width = 1.8F, .cap = StrokeCap::Round,
+                                                              .join = StrokeJoin::Round});
+        Path tray;
+        tray.MoveTo({4.0F, 12.0F}).LineTo({4.0F, 16.0F}).LineTo({16.0F, 16.0F}).LineTo({16.0F, 12.0F});
+        builder.StrokePath(std::move(tray), color, StrokeStyle{.width = 1.8F, .cap = StrokeCap::Round,
+                                                              .join = StrokeJoin::Round});
+    });
+}
+
 View GraphCell(GraphRow row, size_t width, const ThemeSpec& theme) {
     const bool dark = theme.brightness == ThemeBrightness::Dark;
     const Color palette[] = {theme.colors.primary, dark ? Color::Rgb(75,205,160) : Color::Rgb(14,126,100),
@@ -92,9 +123,13 @@ View Panel(File directory, std::string requested) {
     const auto branch = s->repo ? Branch(s->status.head.reference) : directory.Name();
     top.Add(Row{
         label(branch + s->tracking).With(Grow()),
-        action(tr("刷新", "Refresh"), [=]{ run(s->Refresh()); }, idle),
-        action(tr("推送", "Push"), [=]{ s->confirming = true; update(); },
-               idle && !s->push.updates.empty() && !s->confirming),
+        IconButton(RefreshIcon(theme.colors.on_surface_variant), tr("刷新", "Refresh"))
+            .OnClick([=]{ run(s->Refresh()); })
+            .With(Enabled(idle), Tooltip(tr("刷新", "Refresh")), Frame{.width = 32.0F, .height = 32.0F}),
+        IconButton(PushIcon(theme.colors.on_surface_variant), tr("推送", "Push"))
+            .OnClick([=]{ s->confirming = true; update(); })
+            .With(Enabled(idle && !s->push.updates.empty() && !s->confirming),
+                  Tooltip(tr("推送", "Push")), Frame{.width = 32.0F, .height = 32.0F}),
     }.With(Spacing(4.f), CrossAlign(CrossAxisAlignment::Center)));
     if (!s->notice.empty()) top.Add(Text(s->notice, TextRole::Label).LineLimit(4).Overflow(TextOverflow::Ellipsis)
         .With(Foreground(s->error ? colors.error : colors.primary), Tooltip(s->notice)));
