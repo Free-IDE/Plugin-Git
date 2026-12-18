@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "freeide.git",
+  "version": "@PROJECT_VERSION@",
+  "target": "@package_target@",
+  "execution_modes": ["in_process"],
+  "cpp_abi": "@cpp_abi@",
+  "extensions": [
+    {
+      "point": "freeide.side-panels",
+      "metadata": {"id":"source-control", "title":"Git", "side":"left", "icon":"git",
+        "fileCommand":{"title":"Show Git changes", "titleZh":"查看 Git 更改"}}
+    }
+  ]
+}

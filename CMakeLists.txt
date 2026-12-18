@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.24)
+project(FreeIDEGit VERSION 0.1.0 LANGUAGES C CXX)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(HUXERUI_HOME "$ENV{HUXERUI_HOME}" CACHE PATH "HuxerUI SDK")
+set(FREEIDE_PLUGIN_SDK "$ENV{FREEIDE_PLUGIN_SDK}" CACHE PATH "Exported FreeIDE SDK")
+find_package(HuxerUI CONFIG REQUIRED COMPONENTS shared HINTS "${HUXERUI_HOME}")
+include("${FREEIDE_PLUGIN_SDK}/PluginKit.cmake")
+include(FetchContent)
+FetchContent_Declare(hui_git GIT_REPOSITORY https://github.com/HuxerUI/Lib-Git.git
+    GIT_TAG b877690559ae7333791fd5fb6e1e7b23aabfd75f)
+FetchContent_MakeAvailable(hui_git)
+
+add_library(freeide-git MODULE plugin.cpp)
+hpk_add_plugin(freeide-git MANIFEST plugin.json.in)
+target_link_libraries(freeide-git PRIVATE HuxerUI::Git)
+set_target_properties(freeide-git PROPERTIES SKIP_BUILD_RPATH ON)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(git_review_tests tests/review.cpp)
+    target_link_libraries(git_review_tests PRIVATE HuxerUI::Git HuxerUI::huxerui)
+    add_test(NAME git.review COMMAND git_review_tests)
+endif()
