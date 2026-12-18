@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Free-IDE/FreeIDE
-          ref: a1baa44f7857780b059d235d829094e844e029d4
+          ref: a15856c1d50f53f2f6c30ea316a8c4b55740303a
           path: host
           submodules: recursive
           persist-credentials: false
@@ -81,7 +81,13 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             sdk=$(cygpath -m "$sdk")
           fi
-          bash host/.github/scripts/build_step.sh cmake -S . -B plugin-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHUXERUI_HOME="$HUXERUI_HOME" -DFREEIDE_PLUGIN_SDK="$sdk" -DBUILD_TESTING=OFF
+          git_options=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Verify glibc's stat field before providing the result to libgit2.
+            printf '%s\n' '#include <sys/stat.h>' 'long mtime(struct stat *s) { return s->st_mtim.tv_nsec; }' | "$CC" -x c -fsyntax-only -
+            git_options+=(-DHAVE_STRUCT_STAT_ST_MTIM=1)
+          fi
+          bash host/.github/scripts/build_step.sh cmake -S . -B plugin-build "${git_options[@]}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHUXERUI_HOME="$HUXERUI_HOME" -DFREEIDE_PLUGIN_SDK="$sdk" -DBUILD_TESTING=OFF
           bash host/.github/scripts/build_step.sh cmake --build plugin-build --target "$PLUGIN-package" --parallel 2
           mkdir -p output
           tool="$sdk/hpk"
