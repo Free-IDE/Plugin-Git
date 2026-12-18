@@ -24,3 +24,6 @@ FreeIDE plugin install "$PWD/dist/freeide-git.hpk" --yes
 ```
 
 安装后重新启动宿主。分发时附带 [Lib-Git](https://github.com/HuxerUI/Lib-Git/tree/b877690559ae7333791fd5fb6e1e7b23aabfd75f) 的 LICENSE、[libgit2](https://github.com/libgit2/libgit2/tree/v1.9.7) 的 COPYING 和插件 SDK 的 LICENSE-Lib-PluginKit.txt。
+
+
+推送后，GitHub Actions 分别在 Linux x86-64、Windows x64 和 macOS arm64 上构建插件。每个任务会导出匹配的 FreeIDE SDK，并将 HPK 和许可证上传到该次运行的构建产物中。

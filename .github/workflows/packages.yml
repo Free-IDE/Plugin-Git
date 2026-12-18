@@ -1,0 +1,102 @@
+name: Native plugin packages
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: windows-2022
+            platform: windows-x86_64
+          - runner: macos-15
+            platform: macos-arm64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLUGIN: freeide-git
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-IDE/FreeIDE
+          ref: 37a09691db9ddec1b7fda1c110c2e3797e0a07e1
+          path: host
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Install Linux toolchain
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-19 cmake ninja-build pkg-config libgtk-4-dev libepoxy-dev libsoup-3.0-dev libpango1.0-dev libfontconfig-dev libssl-dev zlib1g-dev libxml2-dev
+          printf '%s\n' 'CC=clang-19' 'CXX=clang++-19' >> "$GITHUB_ENV"
+
+      - name: Select the SDK toolchain on macOS
+        if: runner.os == 'macOS'
+        run: |
+          echo 'DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer' >> "$GITHUB_ENV"
+          echo 'MACOSX_DEPLOYMENT_TARGET=12.0' >> "$GITHUB_ENV"
+
+      - uses: mcpp-community/setup-mcpp@v1.0.1
+        with:
+          version: '2026.11.27.1'
+          xlings-version: '2026.12.5.1'
+          cache: 'false'
+
+      - name: Install HuxerUI 0.8.0
+        run: bash host/.github/scripts/setup_huxerui.sh "${PLATFORM%%-*}"
+
+      - name: Build FreeIDE plugin SDK
+        run: |
+          cmake -S host -B host-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFREEIDE_ENABLE_DESKTOP_PLUGINS=ON -DHUXERUI_HOME="$HUXERUI_HOME"
+          cmake --build host-build --target FreeIDE-plugin-sdk --parallel 2
+
+      - name: Build and bundle
+        run: |
+          sdk="$PWD/host-build/plugin-sdk/FreeIDE/Release"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            sdk=$(cygpath -m "$sdk")
+          fi
+          cmake -S . -B plugin-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHUXERUI_HOME="$HUXERUI_HOME" -DFREEIDE_PLUGIN_SDK="$sdk" -DBUILD_TESTING=OFF
+          cmake --build plugin-build --target "$PLUGIN-package" --parallel 2
+          mkdir -p output
+          tool="$sdk/hpk"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            tool="$sdk/hpk.exe"
+          fi
+          "$tool" bundle "plugin-build/packages/$PLUGIN/Release" --output "output/$PLUGIN-$PLATFORM.hpk"
+          test -s "output/$PLUGIN-$PLATFORM.hpk"
+          cp "$sdk/LICENSE-Lib-PluginKit.txt" output/
+          cp plugin-build/_deps/hui_git-src/LICENSE output/LICENSE-Lib-Git.txt
+          cp plugin-build/_deps/libgit2-src/COPYING output/COPYING-libgit2.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN }}-${{ matrix.platform }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
