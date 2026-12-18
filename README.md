@@ -1,6 +1,8 @@
 # FreeIDE Git
 
-FreeIDE 的独立 Git 侧栏插件，使用 HuxerUI Lib-Git 的异步接口和宿主的只读 CodeEdit DiffEditor 标签页。当前验证平台为 Linux ARM64，使用 HuxerUI 0.8.0 和 FreeIDE 75d7141 导出的 Release 插件 SDK。
+FreeIDE 的独立 Git 侧栏插件，使用 HuxerUI Lib-Git 的异步接口和宿主的双栏 CodeEdit DiffEditor 标签页。当前验证平台为 Linux ARM64，使用 HuxerUI 0.8.0 和 支持 PanelNotifications 的 FreeIDE Release 插件 SDK。右侧编辑结果保留为独立草稿。
+
+提交、推送结果及操作错误会在窗口右下角显示。点击错误气泡的“查看详情”可阅读完整信息。旧版宿主会在侧栏内显示提示。
 
 打开本地 Git 目录，点击左侧分支图标。在更改列表中点击文件查看差异，使用 + 或 − 暂存或取消暂存。工作区比较暂存区与磁盘，已暂存比较 HEAD 与暂存区。编辑器内未保存的修改需要先保存。外部修改后点击刷新。
 

@@ -1,4 +1,5 @@
 #include "session.h"
+#include <utility>
 #include <huxerui/pluginkit/plugin.h>
 
 namespace source_control {
@@ -29,7 +30,8 @@ View Panel(File directory, std::string requested) {
     (void)revision.Get();
     const auto update = [revision] { revision = revision.Get() + 1; };
     const auto tasks = UseTaskScope();
-    const auto toast = UseToast();
+    using freeide::plugins::PanelNotifications;
+    const auto notifications = UseEnvironment<PanelNotifications>();
     const auto viewer = UseEnvironment<DiffViewer>();
     const auto message = UseState(TextEditingValue{});
     const auto author = UseState(TextEditingValue{});
@@ -41,20 +43,29 @@ View Panel(File directory, std::string requested) {
     const auto colors = theme.colors;
     const bool zh = UseEnvironment<Locale>().LanguageTag().starts_with("zh");
     const auto tr = [zh](const char* cn, const char* en) { return std::string(zh ? cn : en); };
+    const auto report = [s, notifications](std::string text, bool error) {
+        if (error) text = s->directory.Name() + ": " + text;
+        if (notifications.show) {
+            (*notifications.show)(error ? PanelNotifications::Tone::Error : PanelNotifications::Tone::Success,
+                                  std::move(text));
+        } else {
+            // Older hosts only support inline feedback.
+            s->notice = std::move(text);
+            s->error = error;
+        }
+    };
     const auto run = [=](Task<void> job) {
         if (s->busy) return;
         s->busy = true;
         s->notice.clear();
         s->error = false;
         update();
-        tasks.Launch([s, update, toast, job=std::move(job)]() mutable -> Task<void> {
+        tasks.Launch([s, update, report, job=std::move(job)]() mutable -> Task<void> {
             try {
                 co_await std::move(job);
-                if (!s->notice.empty()) toast.Show(s->notice, ToastOptions{.duration = 6.0});
+                if (!s->notice.empty()) report(std::exchange(s->notice, {}), false);
             } catch (const std::exception& e) {
-                s->notice = s->directory.Name() + ": " + e.what();
-                s->error = true;
-                toast.Show(s->notice, ToastOptions{.duration = 12.0});
+                report(e.what(), true);
             }
             s->busy = false;
             update();
@@ -107,8 +118,7 @@ View Panel(File directory, std::string requested) {
                 token = TextEditingValue{};
                 auto result = s->transfer->AnswerAuth(s->challenge->id, std::move(answer));
                 if (!result.Succeeded()) {
-                    s->error = true;
-                    s->notice = result.Error().message;
+                    report(result.Error().message, true);
                     update();
                 }
             }
