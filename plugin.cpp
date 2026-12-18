@@ -29,6 +29,7 @@ View Panel(File directory, std::string requested) {
     (void)revision.Get();
     const auto update = [revision] { revision = revision.Get() + 1; };
     const auto tasks = UseTaskScope();
+    const auto toast = UseToast();
     const auto viewer = UseEnvironment<DiffViewer>();
     const auto message = UseState(TextEditingValue{});
     const auto author = UseState(TextEditingValue{});
@@ -46,9 +47,15 @@ View Panel(File directory, std::string requested) {
         s->notice.clear();
         s->error = false;
         update();
-        tasks.Launch([s, update, job=std::move(job)]() mutable -> Task<void> {
-            try { co_await std::move(job); }
-            catch (const std::exception& e) { s->notice = e.what(); s->error = true; }
+        tasks.Launch([s, update, toast, job=std::move(job)]() mutable -> Task<void> {
+            try {
+                co_await std::move(job);
+                if (!s->notice.empty()) toast.Show(s->notice, ToastOptions{.duration = 6.0});
+            } catch (const std::exception& e) {
+                s->notice = s->directory.Name() + ": " + e.what();
+                s->error = true;
+                toast.Show(s->notice, ToastOptions{.duration = 12.0});
+            }
             s->busy = false;
             update();
         });
