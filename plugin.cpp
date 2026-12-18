@@ -113,12 +113,14 @@ View Panel(File directory, std::string requested) {
     const auto fileRow = [&](std::string path, git::DiffKind kind, std::string badge, bool conflict=false) {
         bool staged = kind == git::DiffKind::Staged;
         auto file = std::filesystem::path(path);
+        const bool selected = s->reviewedPath.empty() ? (!requested.empty() && path == requested)
+                                                       : (s->reviewedKind == kind && s->reviewedPath == path);
         auto name = file.filename().string();
         if (file.has_parent_path()) name += "   " + file.parent_path().string();
         auto tint = badge == "D" || conflict ? colors.error : colors.primary;
         auto review = Row{Text(badge, TextRole::Label).With(Foreground(tint), Frame{.width=16.f}),
                           label(name).With(Grow())}
-            .OnClick([=]{ run(s->Diff(viewer, path, kind)); })
+            .OnClick([=]{ run(s->Review(viewer, path, kind)); })
             .With(Grow(), Frame{.min_height=28.f}, Focusable{}, Enabled(idle), Tooltip(path),
                   CrossAlign(CrossAxisAlignment::Center), theme.interactions.indication,
                   PointerCursor(PointerCursorKind::Hand), Semantics{.role=SemanticRole::Button, .label=path});
@@ -127,7 +129,7 @@ View Panel(File directory, std::string requested) {
             action(staged ? "−" : "+", [=]{ run(s->Stage(path, staged)); }, idle && !conflict)
                 .With(Tooltip(staged ? tr("取消暂存","Unstage") : tr("暂存","Stage")))}
             .With(Spacing(4.f), Padding(EdgeInsets::Symmetric(4.f,1.f)), CrossAlign(CrossAxisAlignment::Center),
-                  Background(!requested.empty() && path == requested ? colors.primary_container : Color::Transparent()),
+                  Background(selected ? colors.primary_container : Color::Transparent()),
                   CornerRadius(4.f)).Key(key);
     };
     if (s->repo) {
@@ -187,7 +189,7 @@ View Panel(File directory, std::string requested) {
                     GraphCell(rows[i++],columns,theme),
                     Column{label(commit.subject), label(subtitle,true)}.With(Grow(), Padding(EdgeInsets::Symmetric(2.f,4.f)),
                         CrossAlign(CrossAxisAlignment::Stretch))
-                }.OnClick([=]{ run(s->Inspect(id)); })
+                }.OnClick([=]{ run(s->Inspect(id, viewer)); })
                     .With(Focusable{}, Enabled(idle), CrossAlign(CrossAxisAlignment::Stretch),
                           theme.interactions.indication, PointerCursor(PointerCursorKind::Hand),
                           Semantics{.role=SemanticRole::Button, .label=commit.subject}).Key(id.hex));

@@ -55,6 +55,7 @@ struct Session {
         confirming = false;
         push.updates.clear();
         selected.reset();
+        reviewedPath.clear();
         commits.clear();
         refs.clear();
         history.reset();
@@ -91,12 +92,23 @@ struct Session {
         co_await More();
     }
 
-    Task<void> Inspect(git::ObjectId id) {
+    std::string reviewedPath;
+    git::DiffKind reviewedKind = git::DiffKind::Worktree;
+
+    Task<void> Inspect(git::ObjectId id, DiffViewer viewer) {
         git::DiffQuery query;
         query.kind = git::DiffKind::Commit;
         query.commit = id;
         files = Require(co_await repo->SummarizeDiffAsync(query)).files;
         selected = id;
+        reviewedPath.clear();
+        // Some binary deltas are only classified when Lib-Git reads their patch.
+        for (const auto& file : files) {
+            if (file.binary) continue;
+            const auto& path = file.new_path.empty() ? file.old_path : file.new_path;
+            if (co_await Diff(viewer, path, git::DiffKind::Commit, true)) co_return;
+        }
+        if (!files.empty()) throw std::runtime_error("No previewable text changes");
     }
 
     Task<std::string> Blob(std::optional<git::ObjectId> id) {
@@ -105,14 +117,17 @@ struct Session {
         co_return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
 
-    Task<void> Diff(DiffViewer viewer, std::string path, git::DiffKind kind) {
+    Task<bool> Diff(DiffViewer viewer, std::string path, git::DiffKind kind, bool skipUnsupported) {
         if (!viewer.open) throw std::runtime_error("Update FreeIDE for CodeEdit diff support");
         git::PatchQuery query;
         query.path = path;
         query.comparison.kind = kind;
         if (kind == git::DiffKind::Commit) query.comparison.commit = selected;
         auto patch = Require(co_await repo->ReadPatchAsync(query));
-        if (patch.file.binary || patch.truncated) throw std::runtime_error("Binary or oversized diff");
+        if (patch.file.binary || patch.truncated) {
+            if (skipUnsupported) co_return false;
+            throw std::runtime_error("Binary or oversized diff");
+        }
         auto before = co_await Blob(patch.file.old_id);
         std::string after, title;
         if (kind == git::DiffKind::Worktree) {
@@ -122,9 +137,18 @@ struct Session {
             after = co_await Blob(patch.file.new_id);
             title = kind == git::DiffKind::Commit ? selected->hex.substr(0, 8) : "HEAD → Index";
         }
-        if (before.find('\0') != std::string::npos || after.find('\0') != std::string::npos)
+        if (before.find('\0') != std::string::npos || after.find('\0') != std::string::npos) {
+            if (skipUnsupported) co_return false;
             throw std::runtime_error("Binary file");
+        }
         (*viewer.open)(path, path + "    " + title, std::move(before), std::move(after));
+        reviewedPath = path;
+        reviewedKind = kind;
+        co_return true;
+    }
+
+    Task<void> Review(DiffViewer viewer, std::string path, git::DiffKind kind) {
+        co_await Diff(viewer, std::move(path), kind, false);
     }
 
     Task<void> Stage(std::string path, bool undo) {
