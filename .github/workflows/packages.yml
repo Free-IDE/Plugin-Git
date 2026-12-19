@@ -7,102 +7,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: freeide-git-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   package:
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            platform: linux-x86_64
-          - runner: windows-2022
-            platform: windows-x86_64
-          - runner: macos-15
-            platform: macos-arm64
-    defaults:
-      run:
-        shell: bash
-    env:
-      PLUGIN: freeide-git
-      FREEIDE_TARGET: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/checkout@v4
-        with:
-          repository: Free-IDE/FreeIDE
-          ref: 40fd0cc96c30f5b38ff753a3ae6ed5d72085eceb
-          path: host
-          submodules: recursive
-          persist-credentials: false
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
-
-      - name: Install Linux toolchain
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-19 cmake ninja-build pkg-config libgtk-4-dev libepoxy-dev libsoup-3.0-dev libpango1.0-dev libfontconfig-dev libssl-dev zlib1g-dev libxml2-dev
-          printf '%s\n' 'CC=clang-19' 'CXX=clang++-19' >> "$GITHUB_ENV"
-
-      - name: Select the SDK toolchain on macOS
-        if: runner.os == 'macOS'
-        run: |
-          echo 'DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer' >> "$GITHUB_ENV"
-          echo 'MACOSX_DEPLOYMENT_TARGET=12.0' >> "$GITHUB_ENV"
-
-      - uses: mcpp-community/setup-mcpp@v1.0.1
-        with:
-          version: '2026.11.27.1'
-          xlings-version: '2026.12.5.1'
-          cache: 'false'
-
-      - name: Install HuxerUI 0.8.0
-        run: bash host/.github/scripts/build_step.sh bash host/.github/scripts/setup_huxerui.sh "${FREEIDE_TARGET%%-*}"
-
-      - name: Build FreeIDE plugin SDK
-        run: |
-          cmake -S host -B host-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFREEIDE_ENABLE_DESKTOP_PLUGINS=ON -DHUXERUI_HOME="$HUXERUI_HOME"
-          cmake --build host-build --target FreeIDE-plugin-sdk --parallel 2
-
-      - name: Build and bundle
-        run: |
-          sdk="$PWD/host-build/plugin-sdk/FreeIDE/Release"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            sdk=$(cygpath -m "$sdk")
-          fi
-          git_options=()
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            # Verify glibc's stat field before providing the result to libgit2.
-            printf '%s\n' '#include <sys/stat.h>' 'long mtime(struct stat *s) { return s->st_mtim.tv_nsec; }' | "$CC" -x c -fsyntax-only -
-            git_options+=(-DHAVE_STRUCT_STAT_ST_MTIM=1)
-          fi
-          bash host/.github/scripts/build_step.sh cmake -S . -B plugin-build "${git_options[@]}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHUXERUI_HOME="$HUXERUI_HOME" -DFREEIDE_PLUGIN_SDK="$sdk" -DBUILD_TESTING=OFF
-          bash host/.github/scripts/build_step.sh cmake --build plugin-build --target "$PLUGIN-package" --parallel 2
-          mkdir -p output
-          tool="$sdk/hpk"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            tool="$sdk/hpk.exe"
-          fi
-          "$tool" bundle "plugin-build/packages/$PLUGIN/Release" --output "output/$PLUGIN-$FREEIDE_TARGET.hpk"
-          test -s "output/$PLUGIN-$FREEIDE_TARGET.hpk"
-          cp "$sdk/LICENSE-Lib-PluginKit.txt" output/
-          cp plugin-build/_deps/hui_git-src/LICENSE output/LICENSE-Lib-Git.txt
-          cp plugin-build/_deps/libgit2-src/COPYING output/COPYING-libgit2.txt
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.PLUGIN }}-${{ matrix.platform }}
-          path: output/
-          if-no-files-found: error
-          retention-days: 14
+    uses: Free-IDE/FreeIDE/.github/workflows/plugin.yml@c68108144ed0858f74d08f8a63dc238cf19362a0
+    with:
+      plugin: freeide-git
+      host-ref: c68108144ed0858f74d08f8a63dc238cf19362a0
