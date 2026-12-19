@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   package:
-    uses: Free-IDE/FreeIDE/.github/workflows/plugin.yml@79d49c9f0a36ecbea74c00c3c673b274aef360fe
+    uses: Free-IDE/OmniFile/.github/workflows/plugin.yml@cbdb486648d0c62d7680c74821efc94a14cc9699
     with:
       plugin: freeide-git
-      host-ref: 79d49c9f0a36ecbea74c00c3c673b274aef360fe
+      host-ref: cbdb486648d0c62d7680c74821efc94a14cc9699
